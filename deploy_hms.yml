@@ -1,0 +1,70 @@
+---
+- name: Deploy Hospital Management System
+  hosts: localhost
+  connection: local
+  gather_facts: yes
+
+  vars:
+    frontend_repo: "https://github.com/suneethabulla/hospital-frontend.git"
+    backend_repo: "https://github.com/suneethabulla/hospital-backend.git"
+    frontend_image: "hms-frontend:latest"
+    backend_image: "hms-backend:latest"
+    k8s_namespace: "hms"
+    
+  tasks:
+    - name: Clone frontend repository
+      git:
+        repo: "{{ frontend_repo }}"
+        dest: "./hospital-frontend"
+        force: yes
+        
+    - name: Clone backend repository
+      git:
+        repo: "{{ backend_repo }}"
+        dest: "./hospital-backend"
+        force: yes
+
+    - name: Build frontend Docker image
+      docker_image:
+        name: "{{ frontend_image }}"
+        build:
+          path: "./hospital-frontend"
+        source: build
+        force_tag: yes
+        
+    - name: Build backend Docker image
+      docker_image:
+        name: "{{ backend_image }}"
+        build:
+          path: "./hospital-backend"
+        source: build
+        force_tag: yes
+
+    - name: Create Kubernetes namespace
+      kubernetes.core.k8s:
+        name: "{{ k8s_namespace }}"
+        api_version: v1
+        kind: Namespace
+        state: present
+
+    - name: Deploy frontend to Kubernetes
+      kubernetes.core.k8s:
+        namespace: "{{ k8s_namespace }}"
+        src: "./k8s/frontend-deployment.yaml"
+        wait: yes
+
+    - name: Create frontend service
+      kubernetes.core.k8s:
+        namespace: "{{ k8s_namespace }}"
+        src: "./k8s/frontend-service.yaml"
+
+    - name: Run backend container
+      docker_container:
+        name: hms-backend
+        image: "{{ backend_image }}"
+        state: started
+        restart: yes
+        ports:
+          - "8081:8081"
+        env:
+          PORT: "8081"
